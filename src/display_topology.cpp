@@ -473,6 +473,26 @@ std::string DisplayOutputIdentity::stableKey() const {
            std::to_string(targetId);
 }
 
+std::wstring displayPresentationName(const DisplayOutput& output) {
+    if (!output.friendlyName.empty()) return output.friendlyName;
+
+    constexpr std::wstring_view prefix = L"\\\\.\\DISPLAY";
+    std::wstring name = L"Display";
+    if (output.gdiDeviceName.size() > prefix.size() &&
+        equalsInsensitive(
+            std::wstring_view(output.gdiDeviceName).substr(0, prefix.size()),
+            prefix)) {
+        name += L" " + output.gdiDeviceName.substr(prefix.size());
+    }
+    const auto width = output.desktopBounds.width();
+    const auto height = output.desktopBounds.height();
+    if (width > 0 && height > 0) {
+        name += L" (" + std::to_wstring(width) + L"x" +
+                std::to_wstring(height) + L")";
+    }
+    return name;
+}
+
 DisplayTopologySnapshot assembleDisplayTopology(const DisplayTopologyObservation& observation,
                                                  std::uint64_t generation,
                                                  std::uint32_t queryAttempts) {

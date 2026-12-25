@@ -156,6 +156,10 @@ struct DisplayQueryResult {
 
 using DisplayTopologyQuery = std::function<DisplayQueryResult()>;
 
+// User-facing monitor label. Monitors that report no name get their Windows
+// display number and resolution, never the graphics adapter's name.
+std::wstring displayPresentationName(const DisplayOutput& output);
+
 DisplayTopologySnapshot assembleDisplayTopology(const DisplayTopologyObservation& observation,
                                                  std::uint64_t generation,
                                                  std::uint32_t queryAttempts = 1);

@@ -79,6 +79,8 @@ private:
     void populateCombos(std::uint32_t seatId, SeatWidgets& widgets);
     void applyInputIdentification(std::uint32_t seatId, SeatWidgets& widgets);
     void maybeAutoRouteAudio(std::uint32_t seatId, SeatWidgets& widgets);
+    bool hasUnsavedHardwareSelection(
+        std::uint32_t seatId, const SeatWidgets& widgets) const;
     const hydra::hostipc::SeatSnapshot* seatSnapshot(
         std::uint32_t seatId) const noexcept;
 };

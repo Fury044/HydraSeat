@@ -1212,6 +1212,24 @@ void SeatsPage::onApplicationSelectionChanged(std::uint32_t seatId) {
     updateSeatData(seatId, w);
 }
 
+bool SeatsPage::hasUnsavedHardwareSelection(
+    std::uint32_t seatId, const SeatWidgets& w) const {
+    hydra::hostipc::SeatHardwareAssignment saved;
+    if (seatId > 0 && seatId <= m_lastPayload.seatHardware.size() &&
+        m_lastPayload.seatHardware[seatId - 1u]) {
+        saved = *m_lastPayload.seatHardware[seatId - 1u];
+    }
+    const auto differs = [](const QComboBox* combo, const std::string& savedId) {
+        const QString selected = combo->currentData().toString();
+        return !selected.isEmpty() &&
+               selected != QString::fromUtf8(savedId.c_str());
+    };
+    return differs(w.displayCombo, saved.displayIdUtf8) ||
+           differs(w.keyboardCombo, saved.keyboardIdUtf8) ||
+           differs(w.mouseCombo, saved.mouseIdUtf8) ||
+           differs(w.ctrlPhysCombo, saved.controllerIdUtf8);
+}
+
 void SeatsPage::onLaunchRequested(std::uint32_t seatId) {
     SeatWidgets& w = (seatId == 1u) ? m_seat1 : m_seat2;
     w.feedbackLabel->setVisible(false);
@@ -1239,6 +1257,17 @@ void SeatsPage::onLaunchRequested(std::uint32_t seatId) {
         !executable.exists() || !executable.isFile()) {
         w.feedbackLabel->setText(
             "Select a valid application before launching.");
+        w.feedbackLabel->setStyleSheet(
+            "font-size: 12px; color: #E10600; border: none;");
+        w.feedbackLabel->setVisible(true);
+        return;
+    }
+    if (hasUnsavedHardwareSelection(seatId, w)) {
+        // The host only knows saved assignments. Launching now would ignore the
+        // display and devices shown here and open the app wherever Windows does.
+        w.feedbackLabel->setText(
+            "The hardware selected for this Seat is not saved yet. Click "
+            "Configure Seat, then launch.");
         w.feedbackLabel->setStyleSheet(
             "font-size: 12px; color: #E10600; border: none;");
         w.feedbackLabel->setVisible(true);
