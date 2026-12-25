@@ -1132,12 +1132,17 @@ void SeatsPage::onConfigureRequested(std::uint32_t seatId) {
                 current.controllerPairingId.clear();
             }
 
+            const QString savedText = hasPhysicalController
+                ? QStringLiteral(
+                      "Seat hardware saved; controller identity persisted and current XInput source paired.")
+                : QStringLiteral("Seat hardware assignment saved.");
+            const QString warning = sharedInputWarning(seatId);
             current.feedbackLabel->setText(
-                hasPhysicalController
-                    ? "Seat hardware saved; controller identity persisted and current XInput source paired."
-                    : "Seat hardware assignment saved.");
+                warning.isEmpty() ? savedText : savedText + "\n" + warning);
             current.feedbackLabel->setStyleSheet(
-                "font-size: 12px; color: #B5B5B5; border: none;");
+                warning.isEmpty()
+                    ? "font-size: 12px; color: #B5B5B5; border: none;"
+                    : "font-size: 12px; color: #F5A623; border: none;");
             current.feedbackLabel->setVisible(true);
             updateSeatData(seatId, current);
         });
@@ -1212,6 +1217,45 @@ void SeatsPage::onApplicationSelectionChanged(std::uint32_t seatId) {
     updateSeatData(seatId, w);
 }
 
+QString SeatsPage::sharedInputWarning(std::uint32_t seatId) const {
+    if (seatId < 1u || seatId > 2u) return {};
+    const auto& own = m_lastPayload.seatHardware[seatId - 1u];
+    const auto& other = m_lastPayload.seatHardware[2u - seatId];
+    if (!own || !other) return {};
+
+    const bool keyboard = !own->keyboardIdUtf8.empty() &&
+                          own->keyboardIdUtf8 == other->keyboardIdUtf8;
+    const bool mouse = !own->mouseIdUtf8.empty() &&
+                       own->mouseIdUtf8 == other->mouseIdUtf8;
+    if (!keyboard && !mouse) return {};
+
+    const QString devices = keyboard && mouse
+        ? QStringLiteral("keyboard and mouse")
+        : (keyboard ? QStringLiteral("keyboard") : QStringLiteral("mouse"));
+    return QStringLiteral(
+               "Warning: both Seats share the same %1, so only the game "
+               "you click into receives that input.")
+        .arg(devices);
+}
+
+bool SeatsPage::hasUnsavedHardwareSelection(
+    std::uint32_t seatId, const SeatWidgets& w) const {
+    hydra::hostipc::SeatHardwareAssignment saved;
+    if (seatId > 0 && seatId <= m_lastPayload.seatHardware.size() &&
+        m_lastPayload.seatHardware[seatId - 1u]) {
+        saved = *m_lastPayload.seatHardware[seatId - 1u];
+    }
+    const auto differs = [](const QComboBox* combo, const std::string& savedId) {
+        const QString selected = combo->currentData().toString();
+        return !selected.isEmpty() &&
+               selected != QString::fromUtf8(savedId.c_str());
+    };
+    return differs(w.displayCombo, saved.displayIdUtf8) ||
+           differs(w.keyboardCombo, saved.keyboardIdUtf8) ||
+           differs(w.mouseCombo, saved.mouseIdUtf8) ||
+           differs(w.ctrlPhysCombo, saved.controllerIdUtf8);
+}
+
 void SeatsPage::onLaunchRequested(std::uint32_t seatId) {
     SeatWidgets& w = (seatId == 1u) ? m_seat1 : m_seat2;
     w.feedbackLabel->setVisible(false);
@@ -1239,6 +1283,17 @@ void SeatsPage::onLaunchRequested(std::uint32_t seatId) {
         !executable.exists() || !executable.isFile()) {
         w.feedbackLabel->setText(
             "Select a valid application before launching.");
+        w.feedbackLabel->setStyleSheet(
+            "font-size: 12px; color: #E10600; border: none;");
+        w.feedbackLabel->setVisible(true);
+        return;
+    }
+    if (hasUnsavedHardwareSelection(seatId, w)) {
+        // The host only knows saved assignments. Launching now would ignore the
+        // display and devices shown here and open the app wherever Windows does.
+        w.feedbackLabel->setText(
+            "The hardware selected for this Seat is not saved yet. Click "
+            "Configure Seat, then launch.");
         w.feedbackLabel->setStyleSheet(
             "font-size: 12px; color: #E10600; border: none;");
         w.feedbackLabel->setVisible(true);
@@ -1281,10 +1336,15 @@ void SeatsPage::onLaunchRequested(std::uint32_t seatId) {
             }
 
             m_lastPayload.hostSnapshot = *task.snapshot;
+            const QString warning = sharedInputWarning(seatId);
             current.feedbackLabel->setText(
-                "Application launched on this Seat.");
+                warning.isEmpty()
+                    ? QStringLiteral("Application launched on this Seat.")
+                    : "Application launched on this Seat.\n" + warning);
             current.feedbackLabel->setStyleSheet(
-                "font-size: 12px; color: #B5B5B5; border: none;");
+                warning.isEmpty()
+                    ? "font-size: 12px; color: #B5B5B5; border: none;"
+                    : "font-size: 12px; color: #F5A623; border: none;");
             current.feedbackLabel->setVisible(true);
             updateSeatData(seatId, current);
         });

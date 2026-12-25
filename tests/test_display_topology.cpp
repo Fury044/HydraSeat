@@ -149,6 +149,30 @@ void testDuplicatePathsDisconnectedAndNegativeCoordinates() {
           "disconnected/disabled output is retained rather than silently dropped");
 }
 
+void testUnnamedMonitorLabelNeverUsesGraphicsCard() {
+    DisplayTopologyObservation observation;
+    const auto adapter = luid(0x3333);
+    auto unnamed = path(adapter, 2, 1, L"\\\\.\\DISPLAY2",
+                        L"MONITOR#TWO#2", {1920, 0, 4480, 1440});
+    unnamed.friendlyName.clear();
+    observation.paths.push_back(unnamed);
+    observation.dxgiOutputs.push_back(
+        dxgi(adapter, L"\\\\.\\DISPLAY2", {1920, 0, 4480, 1440}));
+
+    auto snapshot = assembleDisplayTopology(observation, 21);
+    check(snapshot.outputs.size() == 1u &&
+              displayPresentationName(snapshot.outputs.front()) ==
+                  L"Display 2 (2560x1440)",
+          "unnamed monitor is labelled by display number, not graphics card");
+
+    observation.paths.front().friendlyName = L"Fixture Monitor";
+    snapshot = assembleDisplayTopology(observation, 22);
+    check(snapshot.outputs.size() == 1u &&
+              displayPresentationName(snapshot.outputs.front()) ==
+                  L"Fixture Monitor",
+          "a monitor's own name is preferred when it reports one");
+}
+
 void testDuplicateNamesDoNotCrossAdapters() {
     DisplayTopologyObservation observation;
     const auto adapterA = luid(0x3333);
@@ -306,6 +330,7 @@ void testActualWindowsReadOnlyInventory() {
 int main() {
     testStableCorrelationIndependentOfEnumerationOrder();
     testDuplicatePathsDisconnectedAndNegativeCoordinates();
+    testUnnamedMonitorLabelNeverUsesGraphicsCard();
     testDuplicateNamesDoNotCrossAdapters();
     testVirtualClassificationIsHeuristic();
     testExtremeDpiScaleDoesNotOverflow();

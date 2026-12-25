@@ -282,11 +282,7 @@ std::vector<DeviceInfo> HardwareDetector::detectDisplays() {
         const auto stableKey = output.identity.stableKey();
         DeviceInfo info;
         info.id.assign(stableKey.begin(), stableKey.end());
-        info.name = !output.friendlyName.empty()
-            ? output.friendlyName
-            : (!output.dxgiAdapterDescription.empty()
-                   ? output.dxgiAdapterDescription
-                   : output.gdiDeviceName);
+        info.name = display::displayPresentationName(output);
         info.devicePath = output.gdiDeviceName;
         info.type = DeviceType::Display;
         result.push_back(std::move(info));

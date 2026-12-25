@@ -1,5 +1,6 @@
 #include "hydra/gate_c_protocol.hpp"
 #include "hydra/gate_c_transport.hpp"
+#include "hydra/shared_input_policy.hpp"
 #include "hydra/virtual_input_state.hpp"
 
 #include <algorithm>
@@ -592,6 +593,33 @@ void testVirtualInputState() {
           "reset restores a safe empty process-local state");
 }
 
+void testSharedInputFollowsFocus() {
+    using namespace hydra::gatec;
+
+    InputEventMessage key{};
+    key.kind = InputKind::Keyboard;
+    key.vkey = 0x57;
+    key.keyTransition = KeyTransition::Down;
+    check(sharedInputForSeat(key, true) && !sharedInputForSeat(key, false),
+          "a shared key press reaches only the focused Seat");
+    key.keyTransition = KeyTransition::Up;
+    check(sharedInputForSeat(key, true) && sharedInputForSeat(key, false),
+          "a shared key release reaches both Seats so no key stays held");
+
+    InputEventMessage mouse{};
+    mouse.kind = InputKind::Mouse;
+    mouse.deltaX = 12;
+    mouse.deltaY = -4;
+    check(sharedInputForSeat(mouse, true) && !sharedInputForSeat(mouse, false),
+          "shared mouse movement reaches only the focused Seat");
+    // Left button up together with right button down and movement.
+    mouse.mouseButtonFlags = 0x0002u | 0x0004u;
+    const auto release = sharedInputForSeat(mouse, false);
+    check(release && release->mouseButtonFlags == 0x0002u &&
+              release->deltaX == 0 && release->deltaY == 0,
+          "an unfocused Seat receives the button release and nothing else");
+}
+
 } // namespace
 
 int main() {
@@ -600,6 +628,7 @@ int main() {
     testControllerProtocol();
     testSessionTokenGeneration();
     testVirtualInputState();
+    testSharedInputFollowsFocus();
     std::cout << "Gate C protocol and virtual input-state tests passed.\n";
     return EXIT_SUCCESS;
 }
