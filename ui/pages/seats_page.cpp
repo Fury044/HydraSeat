@@ -1132,12 +1132,17 @@ void SeatsPage::onConfigureRequested(std::uint32_t seatId) {
                 current.controllerPairingId.clear();
             }
 
+            const QString savedText = hasPhysicalController
+                ? QStringLiteral(
+                      "Seat hardware saved; controller identity persisted and current XInput source paired.")
+                : QStringLiteral("Seat hardware assignment saved.");
+            const QString warning = sharedInputWarning(seatId);
             current.feedbackLabel->setText(
-                hasPhysicalController
-                    ? "Seat hardware saved; controller identity persisted and current XInput source paired."
-                    : "Seat hardware assignment saved.");
+                warning.isEmpty() ? savedText : savedText + "\n" + warning);
             current.feedbackLabel->setStyleSheet(
-                "font-size: 12px; color: #B5B5B5; border: none;");
+                warning.isEmpty()
+                    ? "font-size: 12px; color: #B5B5B5; border: none;"
+                    : "font-size: 12px; color: #F5A623; border: none;");
             current.feedbackLabel->setVisible(true);
             updateSeatData(seatId, current);
         });
@@ -1210,6 +1215,27 @@ void SeatsPage::onApplicationSelectionChanged(std::uint32_t seatId) {
     settings.setValue(seatApplicationKey(seatId), selected);
     settings.sync();
     updateSeatData(seatId, w);
+}
+
+QString SeatsPage::sharedInputWarning(std::uint32_t seatId) const {
+    if (seatId < 1u || seatId > 2u) return {};
+    const auto& own = m_lastPayload.seatHardware[seatId - 1u];
+    const auto& other = m_lastPayload.seatHardware[2u - seatId];
+    if (!own || !other) return {};
+
+    const bool keyboard = !own->keyboardIdUtf8.empty() &&
+                          own->keyboardIdUtf8 == other->keyboardIdUtf8;
+    const bool mouse = !own->mouseIdUtf8.empty() &&
+                       own->mouseIdUtf8 == other->mouseIdUtf8;
+    if (!keyboard && !mouse) return {};
+
+    const QString devices = keyboard && mouse
+        ? QStringLiteral("keyboard and mouse")
+        : (keyboard ? QStringLiteral("keyboard") : QStringLiteral("mouse"));
+    return QStringLiteral(
+               "Warning: both Seats share the same %1, so only the game "
+               "you click into receives that input.")
+        .arg(devices);
 }
 
 bool SeatsPage::hasUnsavedHardwareSelection(
@@ -1310,10 +1336,15 @@ void SeatsPage::onLaunchRequested(std::uint32_t seatId) {
             }
 
             m_lastPayload.hostSnapshot = *task.snapshot;
+            const QString warning = sharedInputWarning(seatId);
             current.feedbackLabel->setText(
-                "Application launched on this Seat.");
+                warning.isEmpty()
+                    ? QStringLiteral("Application launched on this Seat.")
+                    : "Application launched on this Seat.\n" + warning);
             current.feedbackLabel->setStyleSheet(
-                "font-size: 12px; color: #B5B5B5; border: none;");
+                warning.isEmpty()
+                    ? "font-size: 12px; color: #B5B5B5; border: none;"
+                    : "font-size: 12px; color: #F5A623; border: none;");
             current.feedbackLabel->setVisible(true);
             updateSeatData(seatId, current);
         });

@@ -47,15 +47,9 @@ bool validateExclusive(
             configurations[0].displayId,
             configurations[1].displayId) ||
         conflicts(
-            configurations[0].keyboardId,
-            configurations[1].keyboardId) ||
-        conflicts(
-            configurations[0].mouseId,
-            configurations[1].mouseId) ||
-        conflicts(
             configurations[0].controllerId,
             configurations[1].controllerId)) {
-        setError(error, "one physical device cannot belong to both Seats");
+        setError(error, "one display or controller cannot belong to both Seats");
         return false;
     }
     return true;

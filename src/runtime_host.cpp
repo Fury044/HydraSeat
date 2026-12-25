@@ -346,12 +346,8 @@ bool RuntimeHost::configureSeatHardware(
     if (conflicts(configuration.displayId, other.displayId)) {
         return fail("selected display already belongs to the other Seat");
     }
-    if (conflicts(configuration.keyboardId, other.keyboardId)) {
-        return fail("selected keyboard already belongs to the other Seat");
-    }
-    if (conflicts(configuration.mouseId, other.mouseId)) {
-        return fail("selected mouse already belongs to the other Seat");
-    }
+    // Keyboards and mice may be shared deliberately; the UI warns about it and
+    // GameLauncher gives shared input to the Seat whose window has focus.
     if (conflicts(configuration.controllerId, other.controllerId)) {
         return fail("selected controller already belongs to the other Seat");
     }

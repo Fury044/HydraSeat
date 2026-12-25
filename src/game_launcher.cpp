@@ -1,4 +1,5 @@
 #include "hydra/game_launcher.hpp"
+#include "hydra/shared_input_policy.hpp"
 
 #include "hydra/gate_c_external_session.hpp"
 #include "hydra/hardware_identity.hpp"
@@ -416,6 +417,20 @@ std::optional<display::SeatDisplayGroup> resolveSeatDisplayGroup(
     group.primaryOriginX = output.globalBounds.left;
     group.primaryOriginY = output.globalBounds.top;
     return group;
+}
+
+bool windowBelongsToJob(HWND window, HANDLE job) noexcept {
+    if (window == nullptr || job == nullptr) return false;
+    DWORD processId = 0;
+    GetWindowThreadProcessId(window, &processId);
+    if (processId == 0) return false;
+    HANDLE process =
+        OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, processId);
+    if (process == nullptr) return false;
+    BOOL owned = FALSE;
+    const BOOL queried = IsProcessInJob(process, job, &owned);
+    CloseHandle(process);
+    return queried != FALSE && owned != FALSE;
 }
 
 process::ProcessTreeSnapshot exactRootProcessTree(
@@ -1261,8 +1276,9 @@ bool GameLauncher::routePhysicalInput(const RawInputEvent& event) {
     const bool mouseEvent = event.rawDevType == RIM_TYPEMOUSE;
     if (!keyboardEvent && !mouseEvent) return false;
 
-    SeatProcess* target = nullptr;
-    for (auto& candidate : seatProcesses_) {
+    std::vector<std::size_t> targets;
+    for (std::size_t index = 0; index < seatProcesses_.size(); ++index) {
+        const auto& candidate = seatProcesses_[index];
         if (!candidate || !candidate->inputSession ||
             !candidate->inputSession->active()) {
             continue;
@@ -1277,13 +1293,9 @@ bool GameLauncher::routePhysicalInput(const RawInputEvent& event) {
             (keyboardEvent && containsHandle(candidate->keyboardHandles)) ||
             (mouseEvent && containsHandle(candidate->mouseHandles));
         if (!matches) continue;
-        if (target != nullptr) {
-            lastError_ = "one physical input device resolved to more than one active Seat";
-            return false;
-        }
-        target = &*candidate;
+        targets.push_back(index);
     }
-    if (target == nullptr) return false;
+    if (targets.empty()) return false;
 
     gatec::InputEventMessage message{};
     message.timestampMicros = event.timestampMicros;
@@ -1313,8 +1325,30 @@ bool GameLauncher::routePhysicalInput(const RawInputEvent& event) {
         message.wheelDelta = event.wheelDelta;
     }
 
-    std::string error;
-    if (!target->inputSession->sendInput(message, &error)) {
+    const bool shared = targets.size() > 1u;
+    const HWND foreground = shared ? GetForegroundWindow() : nullptr;
+    bool delivered = false;
+    bool failed = false;
+    for (const auto index : targets) {
+        auto& target = seatProcesses_[index];
+        if (!target) continue;
+
+        auto seatMessage = message;
+        if (shared) {
+            const auto filtered = gatec::sharedInputForSeat(
+                message,
+                windowBelongsToJob(
+                    foreground, toNativeHandle(target->jobHandle)));
+            if (!filtered) continue;
+            seatMessage = *filtered;
+        }
+
+        std::string error;
+        if (target->inputSession->sendInput(seatMessage, &error)) {
+            delivered = true;
+            continue;
+        }
+
         const std::uint32_t failedSeatId = target->token.seatId;
         const std::string deliveryError = error.empty()
             ? "process-local input delivery failed"
@@ -1328,9 +1362,9 @@ bool GameLauncher::routePhysicalInput(const RawInputEvent& event) {
         lastError_ = stopped
             ? deliveryError + "; Seat process tree terminated fail closed"
             : deliveryError + "; Seat process tree termination also failed";
-        return false;
+        failed = true;
     }
-    return true;
+    return delivered && !failed;
 #else
     (void)event;
     return false;

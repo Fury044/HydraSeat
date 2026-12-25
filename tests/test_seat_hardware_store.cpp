@@ -75,7 +75,7 @@ int main() {
         assert(roundTrip == configured);
 
         auto conflicting = configured;
-        conflicting[1].keyboardId = conflicting[0].keyboardId;
+        conflicting[1].displayId = conflicting[0].displayId;
         assert(!reloaded.save(conflicting, &error));
 
         conflicting = configured;
@@ -86,6 +86,16 @@ int main() {
         SeatHardwareConfigurations afterRejectedWrite = initial;
         assert(preserved.load(afterRejectedWrite, &error));
         assert(afterRejectedWrite == configured);
+
+        // One keyboard and mouse may serve both Seats and survive a restart.
+        auto shared = configured;
+        shared[1].keyboardId = shared[0].keyboardId;
+        shared[1].mouseId = shared[0].mouseId;
+        assert(preserved.save(shared, &error));
+        SeatHardwareStore sharedStore(path);
+        SeatHardwareConfigurations sharedRoundTrip = initial;
+        assert(sharedStore.load(sharedRoundTrip, &error));
+        assert(sharedRoundTrip == shared);
     }
 
     {
